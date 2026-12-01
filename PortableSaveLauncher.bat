@@ -1,5 +1,4 @@
 @echo off
-chcp 65001 > nul
 setlocal EnableDelayedExpansion
 
 set "ScriptDir=%~dp0"
@@ -19,45 +18,56 @@ for /f "usebackq tokens=1,* delims==" %%A in ("%ConfigFile%") do (
 if not defined AppPath goto :Setup
 if not defined DestDir goto :Setup
 if not defined SourceDir goto :Setup
+
+call set "AppPath=%AppPath%"
+call set "DestDir=%DestDir%"
+call set "SourceDir=%SourceDir%"
+call set "BackupRoot=%BackupRoot%"
+
 goto :RunGame
 
 :Setup
-echo [НАСТРОЙКА] Открываются окна выбора путей...
+set "AppPath="
+set "DestDir="
+set "SourceDir="
+set "BackupRoot="
 
-for /f "delims=" %%I in ('powershell -NoProfile -Sta -Command "[Console]::OutputEncoding=[System.Text.Encoding]::UTF8; Add-Type -AssemblyName System.Windows.Forms; $f=New-Object System.Windows.Forms.OpenFileDialog; $f.Title='Шаг 1 из 3: Выберите файл игры (.exe)'; $f.Filter='Исполняемые файлы (*.exe)|*.exe|Все файлы (*.*)|*.*'; $f.InitialDirectory='%ScriptDir%'; if($f.ShowDialog() -eq 'OK'){$f.FileName}"') do set "AppPath=%%I"
+echo [SETUP] Opening folder selection dialogs...
+
+for /f "delims=" %%I in ('powershell -NoProfile -Sta -Command "Add-Type -AssemblyName System.Windows.Forms; $f=New-Object System.Windows.Forms.OpenFileDialog; $f.Title='Step 1 of 3: Select Game Executable (.exe)'; $f.Filter='Executable files (*.exe)|*.exe|All files (*.*)|*.*'; $f.InitialDirectory=$env:ScriptDir; if($f.ShowDialog() -eq 'OK'){$f.FileName}"') do set "AppPath=%%I"
 
 if not defined AppPath (
-    echo [ОТМЕНА] Файл игры не выбран.
+    echo [CANCEL] Game executable not selected.
     pause
     exit /b 1
 )
 
-for /f "delims=" %%I in ('powershell -NoProfile -Sta -Command "[Console]::OutputEncoding=[System.Text.Encoding]::UTF8; Add-Type -AssemblyName System.Windows.Forms; $d=New-Object System.Windows.Forms.FolderBrowserDialog; $d.Description='Шаг 2 из 3: Выберите СИСТЕМНУЮ папку сохранений'; $d.SelectedPath=[Environment]::GetFolderPath('LocalApplicationData'); if($d.ShowDialog() -eq 'OK'){$d.SelectedPath}"') do set "DestDir=%%I"
+for /f "delims=" %%I in ('powershell -NoProfile -Sta -Command "Add-Type -AssemblyName System.Windows.Forms; $d=New-Object System.Windows.Forms.FolderBrowserDialog; $d.Description='Step 2 of 3: Select SYSTEM save folder'; $d.SelectedPath=[Environment]::GetFolderPath('LocalApplicationData'); if($d.ShowDialog() -eq 'OK'){$d.SelectedPath}"') do set "DestDir=%%I"
 
 if not defined DestDir (
-    echo [ОТМЕНА] Системная папка сохранений не выбрана.
+    echo [CANCEL] System save folder not selected.
     pause
     exit /b 1
 )
 
-for /f "delims=" %%I in ('powershell -NoProfile -Sta -Command "[Console]::OutputEncoding=[System.Text.Encoding]::UTF8; Add-Type -AssemblyName System.Windows.Forms; $d=New-Object System.Windows.Forms.FolderBrowserDialog; $d.Description='Шаг 3 из 3: Выберите ПОРТАТИВНУЮ папку сохранений'; $d.SelectedPath='%ScriptDir%'; if($d.ShowDialog() -eq 'OK'){$d.SelectedPath}"') do set "SourceDir=%%I"
+for /f "delims=" %%I in ('powershell -NoProfile -Sta -Command "Add-Type -AssemblyName System.Windows.Forms; $d=New-Object System.Windows.Forms.FolderBrowserDialog; $d.Description='Step 3 of 3: Select PORTABLE save folder'; $d.SelectedPath=$env:ScriptDir; if($d.ShowDialog() -eq 'OK'){$d.SelectedPath}"') do set "SourceDir=%%I"
 
 if not defined SourceDir (
-    echo [ОТМЕНА] Портативная папка сохранений не выбрана.
+    echo [CANCEL] Portable save folder not selected.
     pause
     exit /b 1
 )
 
-if not defined BackupRoot set "BackupRoot=%SourceDir%_Backups"
+set "BackupRoot=%SourceDir%_Backups"
 
-powershell -NoProfile -Command "$lines=@(\"GameExe=$env:AppPath\",\"SystemSaveDir=$env:DestDir\",\"PortableSaveDir=$env:SourceDir\",\"BackupDir=$env:BackupRoot\"); $lines | Set-Content -LiteralPath '%ConfigFile%' -Encoding UTF8"
+powershell -NoProfile -Command "$p='%%'; function Conv($v){ if(-not $v){return $v}; $m=[ordered]@{$env:ScriptDir=$p+'ScriptDir'+$p; $env:LOCALAPPDATA=$p+'LOCALAPPDATA'+$p; $env:APPDATA=$p+'APPDATA'+$p; $env:USERPROFILE=$p+'USERPROFILE'+$p; $env:PUBLIC=$p+'PUBLIC'+$p}; foreach($k in $m.Keys){ if($k -and $v.StartsWith($k,'OrdinalIgnoreCase')){ return $m[$k]+$v.Substring($k.Length) } }; return $v }; @('GameExe='+(Conv $env:AppPath),'SystemSaveDir='+(Conv $env:DestDir),'PortableSaveDir='+(Conv $env:SourceDir),'BackupDir='+(Conv $env:BackupRoot)) | Set-Content -LiteralPath $env:ConfigFile -Encoding Default"
 
-echo [ОК] Настройки сохранены в "%ConfigFile%".
+echo [OK] Portable settings saved to "%ConfigFile%".
 
 :RunGame
 if not exist "%AppPath%" (
-    echo [ОШИБКА] Не найден файл игры: "%AppPath%"
-    echo Удалите config.ini или запустите с параметром --setup.
+    echo [ERROR] Game executable not found: "%AppPath%"
+    echo Delete config.ini or run with --setup parameter.
     pause
     exit /b 1
 )
@@ -69,30 +79,30 @@ dir /b "%SourceDir%" 2>nul | findstr "^" > nul
 if not errorlevel 1 (
     for /f %%I in ('powershell -NoProfile -Command "Get-Date -Format 'yyyy-MM-dd_HH-mm-ss'"') do set "Stamp=%%I"
     set "CurrentBackup=%BackupRoot%\Backup_!Stamp!"
-    echo Создание резервной копии в "!CurrentBackup!"...
+    echo Creating backup in "!CurrentBackup!"...
     robocopy "%SourceDir%" "!CurrentBackup!" /e /unicode /r:3 /w:5 /nfl /ndl /njh /njs
     if errorlevel 8 (
-        echo [ОШИБКА] Не удалось создать резервную копию.
+        echo [ERROR] Failed to create backup.
         pause
         exit /b 1
     )
 )
 
 if not exist "%DestDir%" mkdir "%DestDir%"
-echo Копирование сохранений в системную папку...
+echo Copying saves to system folder...
 robocopy "%SourceDir%" "%DestDir%" /e /unicode /r:3 /w:5 /nfl /ndl /njh /njs
 
-echo Запуск игры...
+echo Launching game...
 start "" /wait "%AppPath%"
 
-echo Синхронизация обновлённых сохранений...
+echo Syncing updated saves...
 robocopy "%DestDir%" "%SourceDir%" /e /unicode /r:3 /w:5 /nfl /ndl /njh /njs
 
 if defined DestDir if exist "%DestDir%" (
-    echo Очистка системной папки сохранений...
+    echo Cleaning up system save folder...
     rd /s /q "%DestDir%"
 )
 
-echo Готово!
+echo Done!
 pause
 endlocal
