@@ -8,7 +8,7 @@ set "PATH_FILE=%PATH_DIR%\cisco_path.txt"
 set "REG_PATH=HKCU\Software\Microsoft\Windows\CurrentVersion\Internet Settings"
 set "PT_EXE="
 
-rem 1. Читаем все сохраненные пути из cisco_path.txt и проверяем их по очереди
+rem 1. Read all saved paths from cisco_path.txt and check them one by one
 if exist "%PATH_FILE%" (
     for /f "usebackq delims=" %%L in ("%PATH_FILE%") do (
         if not defined PT_EXE (
@@ -20,7 +20,7 @@ if exist "%PATH_FILE%" (
     )
 )
 
-rem 2. Если рабочий путь не найден — ищем стандартные папки в Program Files
+rem 2. If no working path is found - search the standard folders in Program Files
 if not defined PT_EXE (
     set "COUNT=0"
     for /d %%D in ("C:\Program Files\Cisco Packet Tracer*" "C:\Program Files (x86)\Cisco Packet Tracer*") do (
@@ -55,7 +55,7 @@ if not defined PT_EXE (
     )
 )
 
-rem 3. Выбор папки вручную (подходит как корень Cisco Packet Tracer, так и сама папка bin)
+rem 3. Select the folder manually (both the Cisco Packet Tracer root and the bin folder itself work)
 if not defined PT_EXE (
     set "SELECTED_DIR="
     for /f "usebackq delims=" %%i in (`powershell -NoProfile -Command "Add-Type -AssemblyName System.Windows.Forms; $f = New-Object System.Windows.Forms.FolderBrowserDialog; if ($f.ShowDialog() -eq 'OK') { $f.SelectedPath }"`) do (
@@ -73,7 +73,7 @@ if not defined PT_EXE (
     )
 )
 
-rem 4. Дописываем новый найденный путь в cisco_path.txt (без дублирования)
+rem 4. Append the newly found path to cisco_path.txt (without duplicates)
 if defined PT_EXE (
     set "CLEAN_PATH=!PT_EXE:"=!"
     set "ALREADY_SAVED=0"
@@ -93,7 +93,7 @@ if defined PT_EXE (
     exit /b
 )
 
-rem 5. Включаем временный локальный прокси, запускаем и возвращаем сеть
+rem 5. Enable a temporary local proxy, launch, and restore the network
 reg add "%REG_PATH%" /v ProxyEnable /t REG_DWORD /d 1 /f >nul
 reg add "%REG_PATH%" /v ProxyServer /t REG_SZ /d "127.0.0.1:9999" /f >nul
 

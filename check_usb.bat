@@ -11,7 +11,7 @@ if "%~1"=="" (
 
 powershell -NoProfile -ExecutionPolicy Bypass -Command "& ([scriptblock]::Create((Get-Content -LiteralPath '%~f0' -Raw -Encoding UTF8))) '%~1'"
 echo.
-echo === ДИАГНОСТИКА ЗАВЕРШЕНА ===
+echo === DIAGNOSTICS COMPLETE ===
 pause
 del /f /q "%~f0" >nul 2>&1
 exit
@@ -20,37 +20,37 @@ exit
 $target = $args[0]
 $letter = $target.Substring(0, 1)
 
-Write-Host "=== 1. ИНФОРМАЦИЯ О ТОМЕ И ДИСКЕ ($($letter):) ===" -ForegroundColor Cyan
+Write-Host "=== 1. VOLUME AND DISK INFORMATION ($($letter):) ===" -ForegroundColor Cyan
 $logDisk = Get-CimInstance Win32_LogicalDisk -Filter "DeviceID='$($letter):'"
-if (-not $logDisk) { Write-Host "Том $($letter): не найден!" -ForegroundColor Red; exit }
-Write-Host "DriveType (2=Съемный, 3=Локальный): $($logDisk.DriveType) | ФС: $($logDisk.FileSystem)"
+if (-not $logDisk) { Write-Host "Volume $($letter): not found!" -ForegroundColor Red; exit }
+Write-Host "DriveType (2=Removable, 3=Fixed): $($logDisk.DriveType) | FS: $($logDisk.FileSystem)"
 
 $part = $logDisk | Get-CimAssociatedInstance -ResultClassName Win32_DiskPartition
 $disk = $part | Get-CimAssociatedInstance -ResultClassName Win32_DiskDrive
 if ($disk) {
-    Write-Host "Модель: $($disk.Model)"
-    Write-Host "Интерфейс: $($disk.InterfaceType) | Тип носителя: $($disk.MediaType)"
+    Write-Host "Model: $($disk.Model)"
+    Write-Host "Interface: $($disk.InterfaceType) | Media type: $($disk.MediaType)"
     Write-Host "PNPDeviceID: $($disk.PNPDeviceID)"
 } else {
-    Write-Host "Физический диск через WMI не найден!" -ForegroundColor Red
+    Write-Host "Physical disk not found via WMI!" -ForegroundColor Red
 }
 
-Write-Host "`n=== 2. ПРОВЕРКА ВОЗМОЖНОСТИ ИЗВЛЕЧЕНИЯ (PnP) ===" -ForegroundColor Cyan
+Write-Host "`n=== 2. EJECT CAPABILITY CHECK (PnP) ===" -ForegroundColor Cyan
 if ($disk.PNPDeviceID) {
     $pnp = Get-PnpDevice -InstanceId $disk.PNPDeviceID -ErrorAction SilentlyContinue
     if ($pnp) {
         $caps = (Get-PnpDeviceProperty -InstanceId $pnp.InstanceId -KeyName 'DEVPKEY_Device_Capabilities' -ErrorAction SilentlyContinue).Data
         $parent = (Get-PnpDeviceProperty -InstanceId $pnp.InstanceId -KeyName 'DEVPKEY_Device_Parent' -ErrorAction SilentlyContinue).Data
-        Write-Host "Статус PnP: $($pnp.Status) | Capabilities (флаги): $caps"
-        Write-Host "Родительское устройство: $parent"
+        Write-Host "PnP status: $($pnp.Status) | Capabilities (flags): $caps"
+        Write-Host "Parent device: $parent"
         if ($parent) {
             $pCaps = (Get-PnpDeviceProperty -InstanceId $parent -KeyName 'DEVPKEY_Device_Capabilities' -ErrorAction SilentlyContinue).Data
-            Write-Host "Флаги родителя: $pCaps"
+            Write-Host "Parent flags: $pCaps"
         }
     }
 }
 
-Write-Host "`n=== 3. ПОПЫТКА ИЗВЛЕЧЕНИЯ И ПЕРЕХВАТ VETO ===" -ForegroundColor Cyan
+Write-Host "`n=== 3. EJECT ATTEMPT AND VETO CAPTURE ===" -ForegroundColor Cyan
 $code = @"
 using System;
 using System.Runtime.InteropServices;
@@ -74,32 +74,32 @@ public class DiagEject {
 
         uint parentInst;
         if (CM_Get_Parent(out parentInst, devInst, 0) == 0) {
-            Console.WriteLine("Перешли на родительский узел USB.");
+            Console.WriteLine("Switched to the parent USB node.");
             devInst = parentInst;
         }
 
         int vetoType;
         StringBuilder vetoName = new StringBuilder(256);
         int res = CM_Request_Device_EjectW(devInst, out vetoType, vetoName, 256, 0);
-        Console.WriteLine("Результат Eject -> Code: " + res + " | VetoType: " + vetoType + " | Blocker: '" + vetoName.ToString() + "'");
+        Console.WriteLine("Eject result -> Code: " + res + " | VetoType: " + vetoType + " | Blocker: '" + vetoName.ToString() + "'");
     }
 }
 "@
 Add-Type -TypeDefinition $code
 if ($disk.PNPDeviceID) { [DiagEject]::Test($disk.PNPDeviceID) }
 
-Write-Host "`n=== 4. ПРОЦЕССЫ, РАБОТАЮЩИЕ С ДИСКОМ $($letter): ===" -ForegroundColor Cyan
+Write-Host "`n=== 4. PROCESSES USING DISK $($letter): ===" -ForegroundColor Cyan
 $procs = Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -match "$($letter):\\" -or $_.ExecutablePath -match "^$($letter):" }
 if ($procs) {
     $procs | ForEach-Object { Write-Host "PID $($_.ProcessId): $($_.Name) -> $($_.CommandLine)" -ForegroundColor Yellow }
 } else {
-    Write-Host "Процессов, запущенных прямо с $($letter):, не найдено."
+    Write-Host "No processes running directly from $($letter): were found."
 }
 
-Write-Host "`n=== 5. ПОСЛЕДНИЕ СОБЫТИЯ БЛОКИРОВКИ ИЗВЛЕЧЕНИЯ В ЖУРНАЛЕ WINDOWS ===" -ForegroundColor Cyan
+Write-Host "`n=== 5. LATEST EJECT BLOCK EVENTS IN THE WINDOWS LOG ===" -ForegroundColor Cyan
 $events = Get-WinEvent -FilterHashtable @{LogName='System'; Id=225} -MaxEvents 3 -ErrorAction SilentlyContinue
 if ($events) {
     $events | ForEach-Object { Write-Host "[$($_.TimeCreated)] $($_.Message)" -ForegroundColor Yellow }
 } else {
-    Write-Host "Событий Event ID 225 в журнале System не найдено."
+    Write-Host "No Event ID 225 events found in the System log."
 }

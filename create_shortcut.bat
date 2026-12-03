@@ -12,21 +12,21 @@ powershell -NoProfile -Sta -Command ^
   "$icoInitDir = if (Test-Path -LiteralPath '%ICO_DIR%') { '%ICO_DIR%' } else { $drive + '\' }; " ^
   "" ^
   "$dlgFile = New-Object System.Windows.Forms.OpenFileDialog; " ^
-  "$dlgFile.Title = 'Выберите целевой файл'; " ^
+  "$dlgFile.Title = 'Select target file'; " ^
   "$dlgFile.InitialDirectory = $drive + '\'; " ^
-  "$dlgFile.Filter = 'Все файлы (*.*)|*.*|Программы и скрипты (*.exe;*.bat;*.cmd)|*.exe;*.bat;*.cmd'; " ^
-  "if ($dlgFile.ShowDialog() -ne [System.Windows.Forms.DialogResult]::OK) { Write-Host 'Отменено.'; exit 2 }; " ^
+  "$dlgFile.Filter = 'All files (*.*)|*.*|Programs and scripts (*.exe;*.bat;*.cmd)|*.exe;*.bat;*.cmd'; " ^
+  "if ($dlgFile.ShowDialog() -ne [System.Windows.Forms.DialogResult]::OK) { Write-Host 'Cancelled.'; exit 2 }; " ^
   "$target = $dlgFile.FileName; " ^
   "" ^
   "$dlgIco = New-Object System.Windows.Forms.OpenFileDialog; " ^
-  "$dlgIco.Title = 'Выберите файл иконки (.ico)'; " ^
+  "$dlgIco.Title = 'Select icon file (.ico)'; " ^
   "$dlgIco.InitialDirectory = $icoInitDir; " ^
-  "$dlgIco.Filter = 'Файлы иконок (*.ico)|*.ico|Все файлы (*.*)|*.*'; " ^
-  "if ($dlgIco.ShowDialog() -ne [System.Windows.Forms.DialogResult]::OK) { Write-Host 'Выбор иконки отменён.'; exit 2 }; " ^
+  "$dlgIco.Filter = 'Icon files (*.ico)|*.ico|All files (*.*)|*.*'; " ^
+  "if ($dlgIco.ShowDialog() -ne [System.Windows.Forms.DialogResult]::OK) { Write-Host 'Icon selection cancelled.'; exit 2 }; " ^
   "$icon = $dlgIco.FileName; " ^
   "" ^
   "$defaultName = [System.IO.Path]::GetFileNameWithoutExtension($target); " ^
-  "$inputName = Read-Host ('Введите название ярлыка [по умолчанию: ' + $defaultName + ']'); " ^
+  "$inputName = Read-Host ('Enter shortcut name [default: ' + $defaultName + ']'); " ^
   "if ([string]::IsNullOrWhiteSpace($inputName)) { $lnkName = $defaultName } else { $lnkName = $inputName.Trim() }; " ^
   "foreach ($c in [System.IO.Path]::GetInvalidFileNameChars()) { $lnkName = $lnkName.Replace($c, '_') }; " ^
   "" ^
@@ -49,10 +49,10 @@ powershell -NoProfile -Sta -Command ^
   "[System.IO.File]::WriteAllLines($dbPath, $lines, [System.Text.UTF8Encoding]::new($false)); " ^
   "" ^
   "Write-Host ''; " ^
-  "Write-Host ('Ярлык создан:  ' + $lnkPath); " ^
-  "Write-Host ('Цель:          ' + $target); " ^
-  "Write-Host ('Иконка:        ' + $icon); " ^
-  "Write-Host ('Записано в БД: ' + $dbPath)"
+  "Write-Host ('Shortcut created:  ' + $lnkPath); " ^
+  "Write-Host ('Target:         ' + $target); " ^
+  "Write-Host ('Icon:           ' + $icon); " ^
+  "Write-Host ('Saved to DB:    ' + $dbPath)"
 
 echo.
 timeout /t 3 >nul

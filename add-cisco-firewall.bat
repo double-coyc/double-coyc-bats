@@ -2,7 +2,7 @@
 chcp 65001 >nul
 setlocal EnableDelayedExpansion
 
-rem 0. Проверка прав администратора и автоматический перезапуск с UAC
+rem 0. Check administrator rights and automatically restart with UAC
 net session >nul 2>&1
 if %errorlevel% neq 0 (
     powershell -NoProfile -Command "Start-Process -FilePath '%~f0' -Verb RunAs"
@@ -14,7 +14,7 @@ if "%PATH_DIR:~-1%"=="\" set "PATH_DIR=%PATH_DIR:~0,-1%"
 set "PATH_FILE=%PATH_DIR%\cisco_path.txt"
 set "PT_EXE="
 
-rem 1. Читаем все сохраненные пути из cisco_path.txt и проверяем их по очереди
+rem 1. Read all saved paths from cisco_path.txt and check them one by one
 if exist "%PATH_FILE%" (
     for /f "usebackq delims=" %%L in ("%PATH_FILE%") do (
         if not defined PT_EXE (
@@ -26,7 +26,7 @@ if exist "%PATH_FILE%" (
     )
 )
 
-rem 2. Если рабочий путь не найден — ищем стандартные папки в Program Files
+rem 2. If no working path is found - search the standard folders in Program Files
 if not defined PT_EXE (
     set "COUNT=0"
     for /d %%D in ("C:\Program Files\Cisco Packet Tracer*" "C:\Program Files (x86)\Cisco Packet Tracer*") do (
@@ -61,7 +61,7 @@ if not defined PT_EXE (
     )
 )
 
-rem 3. Выбор папки вручную (подходит как корень Cisco Packet Tracer, так и папка bin)
+rem 3. Select the folder manually (both the Cisco Packet Tracer root and the bin folder work)
 if not defined PT_EXE (
     set "SELECTED_DIR="
     for /f "usebackq delims=" %%i in (`powershell -NoProfile -Command "Add-Type -AssemblyName System.Windows.Forms; $f = New-Object System.Windows.Forms.FolderBrowserDialog; if ($f.ShowDialog() -eq 'OK') { $f.SelectedPath }"`) do (
@@ -79,7 +79,7 @@ if not defined PT_EXE (
     )
 )
 
-rem 4. Сохраняем новый путь в cisco_path.txt (без дублирования)
+rem 4. Save the new path to cisco_path.txt (without duplicates)
 if defined PT_EXE (
     set "CLEAN_PATH=!PT_EXE:"=!"
     set "ALREADY_SAVED=0"
@@ -99,15 +99,15 @@ if defined PT_EXE (
     exit /b
 )
 
-rem 5. Добавляем правило в Брандмауэр Windows (удаляем старое с таким же именем, чтобы не плодить дубли)
+rem 5. Add a rule to Windows Firewall (delete the old one with the same name to avoid duplicates)
 netsh advfirewall firewall delete rule name="Cisco Packet Tracer Block" >nul 2>&1
 netsh advfirewall firewall add rule name="Cisco Packet Tracer Block" dir=out action=block program="!CLEAN_PATH!" enable=yes >nul
 
 if %errorlevel% equ 0 (
-    echo Правило брандмауэра успешно добавлено для:
+    echo Firewall rule added successfully for:
     echo !CLEAN_PATH!
 ) else (
-    echo Ошибка при добавлении правила в брандмауэр.
+    echo Failed to add the firewall rule.
 )
 
 echo.

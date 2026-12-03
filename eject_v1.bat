@@ -17,7 +17,7 @@ exit /b %RC%
 param([string]$Drive)
 $ErrorActionPreference = 'SilentlyContinue'
 
-# --- Конфигурация ---
+# --- Configuration ---
 $ExcludeProcesses = @('explorer', 'winlogon', 'csrss', 'services', 'lsass', 'svchost', 'dwm', 'System')
 $PostKillWaitMs = 200
 # --------------------
@@ -52,24 +52,24 @@ public class EjectorFast {
 
     public static string TryEject(string pnpId) {
         uint dn, parent;
-        if (CM_Locate_DevNodeW(out dn, pnpId, 0) != 0) return "Узел устройства не найден";
+        if (CM_Locate_DevNodeW(out dn, pnpId, 0) != 0) return "Device node not found";
         if (CM_Get_Parent(out parent, dn, 0) == 0) dn = parent;
         int vType;
         var vName = new StringBuilder(256);
         int res = CM_Request_Device_EjectW(dn, out vType, vName, vName.Capacity, 0);
         if (res == 0) return "";
-        string details = "Код: " + res + ", VetoType: " + vType;
-        if (vName.Length > 0) details += ", Объект: " + vName;
+        string details = "Code: " + res + ", VetoType: " + vType;
+        if (vName.Length > 0) details += ", Object: " + vName;
         return details;
     }
 }
 "@
 
-# 1. Мгновенная штатная попытка
+# 1. Immediate normal attempt
 $err = [EjectorFast]::TryEject($disk.PNPDeviceID)
 if ($err -eq "") { exit 0 }
 
-# 2. Быстрое завершение процессов, запущенных с диска (кроме исключений)
+# 2. Quickly terminate processes running from the disk (except exclusions)
 $killed = $false
 Get-CimInstance Win32_Process | Where-Object {
     $_.ProcessId -gt 4 -and $_.ProcessId -ne $PID -and
@@ -81,18 +81,18 @@ Get-CimInstance Win32_Process | Where-Object {
     $killed = $true
 }
 
-# 3. Повторная попытка только если реально закрыли какой-то процесс
+# 3. Retry only if some process was actually closed
 if ($killed) {
     Start-Sleep -Milliseconds $PostKillWaitMs
     $err = [EjectorFast]::TryEject($disk.PNPDeviceID)
     if ($err -eq "") { exit 0 }
 }
 
-# 4. Окно с причиной ошибки (остаётся открытым до нажатия «ОК»)
+# 4. Error reason dialog (stays open until "OK" is pressed)
 Add-Type -AssemblyName System.Windows.Forms
 [void][System.Windows.Forms.MessageBox]::Show(
-    "Не удалось безопасно извлечь диск ${letter}:`n$err",
-    "Ошибка извлечения",
+    "Failed to safely eject disk ${letter}:`n$err",
+    "Ejection error",
     "OK",
     "Warning"
 )
