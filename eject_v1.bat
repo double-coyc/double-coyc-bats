@@ -22,11 +22,15 @@ $ErrorActionPreference = 'SilentlyContinue'
 
 # --- Configuration ---
 # Explorer is never closed. System-critical processes are never touched.
+# Shells and terminals are never closed either: killing the window the user
+# launched the tool from looks like a crash and hides all output.
 $ExcludeProcesses = @(
     'explorer', 'winlogon', 'csrss', 'services', 'lsass', 'svchost', 'dwm',
     'system', 'idle', 'registry', 'memory compression', 'smss', 'wininit',
     'fontdrvhost', 'audiodg', 'msmpeng', 'nissrv', 'securityhealthservice',
-    'searchindexer', 'searchprotocolhost', 'searchfilterhost', 'sihost', 'taskhostw'
+    'searchindexer', 'searchprotocolhost', 'searchfilterhost', 'sihost', 'taskhostw',
+    'cmd', 'powershell', 'pwsh', 'conhost', 'openconsole', 'windowsterminal', 'wt',
+    'bash', 'wsl', 'wslhost', 'mintty'
 )
 $MaxAttempts = 4
 $KillWaitMs = 800
@@ -38,18 +42,26 @@ $root = "${letter}:\"
 $dryRun = ($env:EJECT_DRY_RUN -eq '1')
 $noUi = ($env:EJECT_NO_UI -eq '1')
 $logPath = $env:EJECT_LOG
+if (-not $logPath) { $logPath = Join-Path $env:TEMP 'eject_v1.log' }
 $isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
-
-if ($letter -eq $env:SystemDrive.TrimEnd(':')) {
-    Write-Host "Refusing to eject the system drive ${letter}:."
-    exit 2
-}
 
 function Write-Log([string]$message) {
     Write-Host $message
     if ($logPath) {
         Add-Content -LiteralPath $logPath -Value ("[{0:HH:mm:ss}] {1}" -f (Get-Date), $message) -Encoding UTF8
     }
+}
+
+function Show-Info([string]$message) {
+    Write-Log $message
+    if ($noUi) { return }
+    Add-Type -AssemblyName System.Windows.Forms
+    [void][System.Windows.Forms.MessageBox]::Show($message, "Eject", "OK", "Information")
+}
+
+if ($letter -eq $env:SystemDrive.TrimEnd(':')) {
+    Show-Info ("Refusing to eject the system drive {0}:." -f $letter)
+    exit 2
 }
 
 $ProtectedIds = @([int]$PID)
@@ -71,21 +83,31 @@ function Test-Excluded([string]$name, [int]$processId) {
 }
 
 $logDisk = Get-CimInstance Win32_LogicalDisk -Filter "DeviceID='${letter}:'"
-if (-not $logDisk) { exit 0 }
+if (-not $logDisk) {
+    Show-Info ("Drive {0}: was not found. Connect the drive and try again." -f $letter)
+    exit 1
+}
+if (-not $logDisk.Size) {
+    Show-Info ("Drive {0}: has no media. It is already safe to unplug." -f $letter)
+    exit 0
+}
 
 $disk = $logDisk |
     Get-CimAssociatedInstance -ResultClassName Win32_DiskPartition |
     Get-CimAssociatedInstance -ResultClassName Win32_DiskDrive |
     Where-Object { $_.PNPDeviceID } |
     Select-Object -First 1
-if (-not $disk) { exit 1 }
+if (-not $disk) {
+    Show-Info ("Could not identify the physical disk for {0}:. Nothing was ejected." -f $letter)
+    exit 1
+}
 
 # Safety: refuse to touch anything that is not removable or USB-attached.
 $iface = ''
 $diskInfo = Get-CimInstance Win32_DiskDrive -Filter "Index=$($disk.Index)"
 if ($diskInfo) { $iface = [string]$diskInfo.InterfaceType }
 if ($logDisk.DriveType -ne 2 -and $iface -ne 'USB') {
-    Write-Host "Refusing: $root is not a removable or USB drive."
+    Show-Info ("Refusing: {0} is not a removable or USB drive." -f $root)
     exit 2
 }
 
@@ -472,7 +494,7 @@ for ($attempt = 1; $attempt -le $MaxAttempts; $attempt++) {
     Write-Log ("Attempt {0}/{1}: ejecting {2}" -f $attempt, $MaxAttempts, $root)
     $started = Get-Date
     $err = [EjectorFast]::TryEject($disk.PNPDeviceID)
-    if ($err -eq "") { Write-Log "Ejected successfully."; exit 0 }
+    if ($err -eq "") { Show-Info ("Drive {0}: was ejected. You can safely unplug it." -f $letter); exit 0 }
     $lastError = $err
     Write-Log ("  Veto: {0}" -f $err)
 
@@ -521,15 +543,15 @@ Write-Log ("  Volume flush: {0}" -f $flush)
 if ($flush -eq "ok") {
     $err = [EjectorFast]::TryEject($disk.PNPDeviceID)
     if ($err -eq "") {
-        Write-Log "Drive ejected successfully."
+        Show-Info ("Drive {0}: was ejected. You can safely unplug it." -f $letter)
         exit 0
     }
-    Write-Log "Volume was flushed and the media was ejected. You can safely unplug the drive."
+    Show-Info ("Drive {0}: was flushed and the media was ejected. You can safely unplug it." -f $letter)
     exit 0
 }
 
 $err = [EjectorFast]::TryEject($disk.PNPDeviceID)
-if ($err -eq "") { Write-Log "Ejected successfully."; exit 0 }
+if ($err -eq "") { Show-Info ("Drive {0}: was ejected. You can safely unplug it." -f $letter); exit 0 }
 if ($err) { $lastError = $err }
 Show-Failure $lastError $failed
 exit 1
