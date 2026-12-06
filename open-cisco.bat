@@ -67,7 +67,7 @@ if not defined PT_EXE (
     )
 
     if defined SELECTED_DIR (
-        if "!SELECTED_DIR:~-1%"=="\" set "SELECTED_DIR=!SELECTED_DIR:~0,-1!"
+        if "!SELECTED_DIR:~-1!"=="\" set "SELECTED_DIR=!SELECTED_DIR:~0,-1!"
         
         if exist "!SELECTED_DIR!\bin\PacketTracer.exe" (
             set "PT_EXE=!SELECTED_DIR!\bin\PacketTracer.exe"
@@ -93,8 +93,7 @@ if defined PT_EXE (
     )
 ) else (
     echo PacketTracer.exe not found.
-    pause
-    exit /b
+    goto :wait_and_exit
 )
 
 rem 5. Turn the temporary proxy on, start Packet Tracer and keep the proxy enabled
@@ -106,7 +105,12 @@ set "PS_SELF=%~f0"
 powershell -NoProfile -ExecutionPolicy Bypass -Command "$t = [IO.File]::ReadAllText($env:PS_SELF); $b = [string]::Concat('__PS', '_START__'); $e = [string]::Concat('__PS', '_END__'); $s = $t.Substring($t.IndexOf($b) + $b.Length); $s = $s.Substring(0, $s.IndexOf($e)); Invoke-Expression $s"
 
 echo.
-pause
+goto :wait_and_exit
+
+rem Wait 5 seconds, then let the window close on its own
+:wait_and_exit
+echo Window will close in 5 seconds...
+ping -n 6 127.0.0.1 >nul
 exit /b
 
 
